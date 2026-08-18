@@ -1,0 +1,1595 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบคำนวณต้นทุนและสรุปผลโครงการ - SRC การไฟฟ้า</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Prompt -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <!-- Babel standalone -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            body {
+                background: white;
+            }
+        }
+        .print-only {
+            display: none;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        // Sample initial datasets based on company records (including SRC.2568-10-002)
+        const initialProjects = [
+            {
+                id: "proj-1",
+                refNo: "SRC.2568-10-002",
+                date: "2025-10-18",
+                projectName: "งานเพิ่มงานไฟฟ้าและเซ็ตระบบกล้องวงจรปิด",
+                customerName: "ลูกค้าทั่วไป (คุณสมชาย)",
+                contactPerson: "คุณสมชาย",
+                phone: "089-123-4567",
+                category: "mixed", // electrical, cctv, mixed
+                status: "Completed", // Draft, In Progress, Completed
+                notes: "ชำระเงินเข้าบัญชี SCB 4058858439 สุรชาติ อินธดก",
+                revenueItems: [
+                    { id: "r1", title: "ติดตั้งปลั๊กปั๊มน้ำพร้อมอุปกรณ์", unit: "จุด", qty: 1, pricePerUnit: 700 },
+                    { id: "r2", title: "เดินสายไฟพร้อมติดตั้งไฟกิ่ง", unit: "จุด", qty: 1, pricePerUnit: 300 },
+                    { id: "r3", title: "เซ็ตระบบกล้องวงจรปิด", unit: "จุด", qty: 6, pricePerUnit: 350 }
+                ],
+                materialCosts: [
+                    { id: "m1", title: "ปลั๊กกันน้ำ + บล็อกยาง + สายไฟ VCT 2x2.5", qty: 1, unitCost: 320 },
+                    { id: "m2", title: "โคมไฟกิ่ง + สายไฟ THW 1x2.5 + ท่อ PVC", qty: 1, unitCost: 140 },
+                    { id: "m3", title: "หัว BNC/F-Type + สาย LAN/RG6 + อุปกรณ์ฟิตติ้ง", qty: 1, unitCost: 450 }
+                ],
+                laborCosts: [
+                    { id: "l1", title: "ค่าแรงช่างไฟฟ้าและเซ็ตระบบกล้อง (1 วัน 2 คน)", hoursOrDays: 1, rate: 1200 }
+                ],
+                overheadCosts: [
+                    { id: "o1", title: "ค่าน้ำมันรถเดินทางหน้างาน", amount: 300 },
+                    { id: "o2", title: "ค่าเสื่อมเครื่องมือและอุปกรณ์ประกอบ 5%", amount: 150 }
+                ]
+            },
+            {
+                id: "proj-2",
+                refNo: "SRC.2568-10-005",
+                date: "2025-10-25",
+                projectName: "ติดตั้งกล้องวงจรปิด IP Camera 8 จุด พร้อมเดินท่อร้อยสาย",
+                customerName: "บริษัท ซีพีเอ็ม โลจิสติกส์ จำกัด",
+                contactPerson: "คุณวิชัย",
+                phone: "081-999-8877",
+                category: "cctv",
+                status: "In Progress",
+                notes: "เสนอราคารวมอุปกรณ์บันทึก NVR 8 ช่อง และ HDD 4TB",
+                revenueItems: [
+                    { id: "r1", title: "ชุดกล้องวงจรปิด IP 4MP (8 กล้อง + NVR 8CH + HDD 4TB)", unit: "ชุด", qty: 1, pricePerUnit: 24500 },
+                    { id: "r2", title: "งานเดินท่อ EMT ร้อยสายสัญญาณ และติดตั้งกล้อง", unit: "จุด", qty: 8, pricePerUnit: 850 }
+                ],
+                materialCosts: [
+                    { id: "m1", title: "กล้อง IP Camera 4MP 8 ตัว", qty: 8, unitCost: 1400 },
+                    { id: "m2", title: "เครื่องบันทึก NVR 8CH + HDD 4TB Surveillance", qty: 1, unitCost: 6800 },
+                    { id: "m3", title: "ท่อ EMT 1/2\", ฟิตติ้ง, สาย LAN CAT6 Outdoor 200m", qty: 1, unitCost: 4200 }
+                ],
+                laborCosts: [
+                    { id: "l1", title: "ค่าแรงทีมช่างเดินสายร้อยท่อและติดตั้ง (3 วัน)", hoursOrDays: 3, rate: 2200 }
+                ],
+                overheadCosts: [
+                    { id: "o1", title: "ค่าน้ำมันและค่าเดินทาง 3 วัน", amount: 900 },
+                    { id: "o2", title: "สำรองค่าใช้อื่นๆ หน้างาน", amount: 500 }
+                ]
+            },
+            {
+                id: "proj-3",
+                refNo: "SRC.2568-11-001",
+                date: "2025-11-02",
+                projectName: "ปรับปรุงระบบไฟฟ้าตู้คอนซูมเมอร์ยูนิตและเพิ่มวงจรย่อยอาคารสำนักงาน",
+                customerName: "หจก. ปทุมธานีการค้า",
+                contactPerson: "คุณกิตติ",
+                phone: "02-999-1234",
+                category: "electrical",
+                status: "Completed",
+                notes: "เปลี่ยนตู้ Consumer 12 ช่อง + เบรกเกอร์กันดูด ELCB",
+                revenueItems: [
+                    { id: "r1", title: "เปลี่ยนตู้ Consumer Unit 12 ช่อง Schneider พร้อม Safe-T-Cut", unit: "ชุด", qty: 1, pricePerUnit: 8500 },
+                    { id: "r2", title: "เดินสายเมน THW 1x16 sq.mm. จากมิเตอร์", unit: "เมตร", qty: 35, pricePerUnit: 180 },
+                    { id: "r3", title: "เพิ่มจุดเต้ารับไฟฟ้าพร้อมสายดิน 3 ขา", unit: "จุด", qty: 12, pricePerUnit: 650 }
+                ],
+                materialCosts: [
+                    { id: "m1", title: "ตู้ Consumer 12 ช่อง + เมน RCBO + ลูกย่อย", qty: 1, unitCost: 4800 },
+                    { id: "m2", title: "สายไฟ THW 16, THW 2.5, THW 1.5, ท่อ PVC", qty: 1, unitCost: 5200 },
+                    { id: "m3", title: "เต้ารับคู่มีกราวด์ Panasonic + บล็อกลอย", qty: 12, unitCost: 180 }
+                ],
+                laborCosts: [
+                    { id: "l1", title: "ค่าแรงช่างไฟฟ้า 2 คน (2 วัน)", hoursOrDays: 2, rate: 2400 }
+                ],
+                overheadCosts: [
+                    { id: "o1", title: "ค่าเดินทางและค่าขนส่งวัสดุ", amount: 600 }
+                ]
+            }
+        ];
+
+        // Standard material/labor reference price master
+        const initialMasterPrices = [
+            { id: "mp1", name: "กล้องวงจรปิด IP Camera 4MP (Outdoor)", category: "cctv", unit: "ตัว", estCost: 1350, stdSelling: 2200 },
+            { id: "mp2", name: "เครื่องบันทึก NVR 8 Channel (PoE)", category: "cctv", unit: "เครื่อง", estCost: 4500, stdSelling: 6800 },
+            { id: "mp3", name: "สายสัญญาณ LAN CAT6 Outdoor (300m/ม้วน)", category: "cctv", unit: "ม้วน", estCost: 2800, stdSelling: 4200 },
+            { id: "mp4", name: "สายไฟ THW 1x2.5 sq.mm. (100m/ม้วน)", category: "electrical", unit: "ม้วน", estCost: 1150, stdSelling: 1650 },
+            { id: "mp5", name: "ตู้ Consumer Unit 8 ช่อง (Schneider)", category: "electrical", unit: "ชุด", estCost: 1850, stdSelling: 2800 },
+            { id: "mp6", name: "ค่าแรงติดตั้งกล้องวงจรปิดพร้อมเซ็ตระบบ", category: "labor", unit: "จุด", estCost: 250, stdSelling: 450 },
+            { id: "mp7", name: "ค่าแรงเดินสายไฟพร้อมบล็อกปลั๊ก/สวิตช์", category: "labor", unit: "จุด", estCost: 300, stdSelling: 600 }
+        ];
+
+        // Calculate totals for a project
+        const calcProjectSummary = (proj) => {
+            const totalRevenue = proj.revenueItems.reduce((sum, item) => sum + ((Number(item.qty) || 0) * (Number(item.pricePerUnit) || 0)), 0);
+            const totalMaterial = proj.materialCosts.reduce((sum, item) => sum + ((Number(item.qty) || 0) * (Number(item.unitCost) || 0)), 0);
+            const totalLabor = proj.laborCosts.reduce((sum, item) => sum + ((Number(item.hoursOrDays) || 0) * (Number(item.rate) || 0)), 0);
+            const totalOverhead = proj.overheadCosts.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+            const totalCost = totalMaterial + totalLabor + totalOverhead;
+            const grossProfit = totalRevenue - totalCost;
+            const profitMarginPercent = totalRevenue > 0 ? ((grossProfit / totalRevenue) * 100).toFixed(1) : 0;
+
+            return {
+                totalRevenue,
+                totalMaterial,
+                totalLabor,
+                totalOverhead,
+                totalCost,
+                grossProfit,
+                profitMarginPercent
+            };
+        };
+
+        const formatMoney = (val) => {
+            return (Number(val) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        };
+
+        function App() {
+            const [projects, setProjects] = useState(() => {
+                const saved = localStorage.getItem('src_projects_data');
+                return saved ? JSON.parse(saved) : initialProjects;
+            });
+
+            const [masterPrices, setMasterPrices] = useState(() => {
+                const saved = localStorage.getItem('src_master_prices');
+                return saved ? JSON.parse(saved) : initialMasterPrices;
+            });
+
+            const [activeTab, setActiveTab] = useState('dashboard');
+            const [selectedProject, setSelectedProject] = useState(null);
+            const [editingProject, setEditingProject] = useState(null);
+            const [searchQuery, setSearchQuery] = useState('');
+            const [categoryFilter, setCategoryFilter] = useState('all');
+
+            // Save state to localStorage
+            useEffect(() => {
+                localStorage.setItem('src_projects_data', JSON.stringify(projects));
+            }, [projects]);
+
+            useEffect(() => {
+                localStorage.setItem('src_master_prices', JSON.stringify(masterPrices));
+            }, [masterPrices]);
+
+            // Filtered projects
+            const filteredProjects = useMemo(() => {
+                return projects.filter(p => {
+                    const matchQuery = p.refNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                        p.projectName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                        p.customerName.toLowerCase().includes(searchQuery.toLowerCase());
+                    const matchCat = categoryFilter === 'all' || p.category === categoryFilter;
+                    return matchQuery && matchCat;
+                });
+            }, [projects, searchQuery, categoryFilter]);
+
+            // Overall Analytics
+            const overallStats = useMemo(() => {
+                let revenue = 0;
+                let cost = 0;
+                let material = 0;
+                let labor = 0;
+                let overhead = 0;
+
+                projects.forEach(p => {
+                    const s = calcProjectSummary(p);
+                    revenue += s.totalRevenue;
+                    cost += s.totalCost;
+                    material += s.totalMaterial;
+                    labor += s.totalLabor;
+                    overhead += s.totalOverhead;
+                });
+
+                const profit = revenue - cost;
+                const margin = revenue > 0 ? ((profit / revenue) * 100).toFixed(1) : 0;
+
+                return {
+                    totalProjects: projects.length,
+                    completedCount: projects.filter(p => p.status === 'Completed').length,
+                    inProgressCount: projects.filter(p => p.status === 'In Progress').length,
+                    totalRevenue: revenue,
+                    totalCost: cost,
+                    totalProfit: profit,
+                    marginPercent: margin,
+                    materialTotal: material,
+                    laborTotal: labor,
+                    overheadTotal: overhead
+                };
+            }, [projects]);
+
+            // Handlers for Projects
+            const handleCreateNew = () => {
+                const newRef = `SRC.${new Date().getFullYear() + 543}-${(new Date().getMonth() + 1).toString().padStart(2, '0')}-${(projects.length + 1).toString().padStart(3, '0')}`;
+                setEditingProject({
+                    id: 'proj-' + Date.now(),
+                    refNo: newRef,
+                    date: new Date().toISOString().split('T')[0],
+                    projectName: '',
+                    customerName: '',
+                    contactPerson: '',
+                    phone: '',
+                    category: 'electrical',
+                    status: 'Draft',
+                    notes: '',
+                    revenueItems: [{ id: 'r-' + Date.now(), title: '', unit: 'จุด', qty: 1, pricePerUnit: 0 }],
+                    materialCosts: [{ id: 'm-' + Date.now(), title: '', qty: 1, unitCost: 0 }],
+                    laborCosts: [{ id: 'l-' + Date.now(), title: '', hoursOrDays: 1, rate: 0 }],
+                    overheadCosts: [{ id: 'o-' + Date.now(), title: 'ค่าขนส่ง/เดินทาง', amount: 0 }]
+                });
+                setActiveTab('form');
+            };
+
+            const handleEdit = (proj) => {
+                setEditingProject(JSON.parse(JSON.stringify(proj)));
+                setActiveTab('form');
+            };
+
+            const handleSaveProject = (savedProj) => {
+                const idx = projects.findIndex(p => p.id === savedProj.id);
+                if (idx >= 0) {
+                    const updated = [...projects];
+                    updated[idx] = savedProj;
+                    setProjects(updated);
+                } else {
+                    setProjects([savedProj, ...projects]);
+                }
+                setSelectedProject(savedProj);
+                setActiveTab('report');
+            };
+
+            const handleDeleteProject = (id) => {
+                if (window.confirm('คุณต้องการลบข้อมูลโครงการนี้ใช่หรือไม่?')) {
+                    setProjects(projects.filter(p => p.id !== id));
+                    if (selectedProject?.id === id) setSelectedProject(null);
+                }
+            };
+
+            const handleViewReport = (proj) => {
+                setSelectedProject(proj);
+                setActiveTab('report');
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col">
+                    {/* Top Navigation Bar */}
+                    <header className="bg-slate-900 text-white shadow-lg sticky top-0 z-30 no-print">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex items-center justify-between h-16">
+                                {/* Logo & Title */}
+                                <div className="flex items-center space-x-3">
+                                    <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white text-xl shadow-md border border-blue-400">
+                                        SRC
+                                    </div>
+                                    <div>
+                                        <h1 className="font-bold text-lg leading-tight tracking-wide text-blue-400">
+                                            บริษัท เอส อาร์ ซี การไฟฟ้า จำกัด
+                                        </h1>
+                                        <p className="text-xs text-slate-400">ระบบบริหารต้นทุนและสรุปผลโครงการ (Costing & Profit Summary)</p>
+                                    </div>
+                                </div>
+
+                                {/* Action Quick Tools */}
+                                <div className="flex items-center space-x-2">
+                                    <button 
+                                        onClick={handleCreateNew}
+                                        className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-sm font-medium flex items-center space-x-1 transition shadow-sm"
+                                    >
+                                        <i data-lucide="plus-circle" className="w-4 h-4"></i>
+                                        <span>+ สร้างโครงการใหม่</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Tab Sub-Menu */}
+                        <div className="bg-slate-800 border-t border-slate-700">
+                            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex space-x-1 overflow-x-auto">
+                                <button
+                                    onClick={() => setActiveTab('dashboard')}
+                                    className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap flex items-center space-x-2 border-b-2 transition ${activeTab === 'dashboard' ? 'border-blue-500 text-blue-400 bg-slate-700/50' : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-700/30'}`}
+                                >
+                                    <i data-lucide="layout-dashboard" className="w-4 h-4"></i>
+                                    <span>ภาพรวมและสถิติ (Dashboard)</span>
+                                </button>
+                                <button
+                                    onClick={() => setActiveTab('projects')}
+                                    className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap flex items-center space-x-2 border-b-2 transition ${activeTab === 'projects' ? 'border-blue-500 text-blue-400 bg-slate-700/50' : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-700/30'}`}
+                                >
+                                    <i data-lucide="folder-kanban" className="w-4 h-4"></i>
+                                    <span>รายการโครงการ ({projects.length})</span>
+                                </button>
+                                {selectedProject && (
+                                    <button
+                                        onClick={() => setActiveTab('report')}
+                                        className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap flex items-center space-x-2 border-b-2 transition ${activeTab === 'report' ? 'border-blue-500 text-blue-400 bg-slate-700/50' : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-700/30'}`}
+                                    >
+                                        <i data-lucide="file-spreadsheet" className="w-4 h-4"></i>
+                                        <span>สรุปโครงการ [{selectedProject.refNo}]</span>
+                                    </button>
+                                )}
+                                <button
+                                    onClick={() => setActiveTab('master')}
+                                    className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap flex items-center space-x-2 border-b-2 transition ${activeTab === 'master' ? 'border-blue-500 text-blue-400 bg-slate-700/50' : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-700/30'}`}
+                                >
+                                    <i data-lucide="database" className="w-4 h-4"></i>
+                                    <span>คลังราคามาตรฐาน</span>
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* Main Content Area */}
+                    <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+                        {activeTab === 'dashboard' && (
+                            <DashboardView 
+                                stats={overallStats} 
+                                projects={projects} 
+                                onViewReport={handleViewReport} 
+                                onCreateNew={handleCreateNew} 
+                            />
+                        )}
+
+                        {activeTab === 'projects' && (
+                            <ProjectsListView 
+                                projects={filteredProjects}
+                                searchQuery={searchQuery}
+                                setSearchQuery={setSearchQuery}
+                                categoryFilter={categoryFilter}
+                                setCategoryFilter={setCategoryFilter}
+                                onViewReport={handleViewReport}
+                                onEdit={handleEdit}
+                                onDelete={handleDeleteProject}
+                                onCreateNew={handleCreateNew}
+                            />
+                        )}
+
+                        {activeTab === 'form' && (
+                            <ProjectFormView 
+                                project={editingProject} 
+                                masterPrices={masterPrices}
+                                onSave={handleSaveProject} 
+                                onCancel={() => setActiveTab('projects')} 
+                            />
+                        )}
+
+                        {activeTab === 'report' && selectedProject && (
+                            <ProjectReportView 
+                                project={selectedProject} 
+                                onEdit={handleEdit}
+                                onBack={() => setActiveTab('projects')}
+                            />
+                        )}
+
+                        {activeTab === 'master' && (
+                            <MasterPricesView 
+                                masterPrices={masterPrices} 
+                                setMasterPrices={setMasterPrices} 
+                            />
+                        )}
+                    </main>
+
+                    {/* Footer Info */}
+                    <footer className="bg-slate-900 text-slate-400 border-t border-slate-800 text-xs py-4 no-print">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-2">
+                            <div>
+                                <span className="font-bold text-slate-200">บริษัท เอส อาร์ ซี การไฟฟ้า จำกัด (สำนักงานใหญ่)</span> | เลขประจำตัวผู้เสียภาษี 0135559007560
+                            </div>
+                            <div>
+                                21/1 หมู่ที่ 6 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150 | โทร. 081-279-7610, 02-153-7697
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            );
+        }
+
+        function DashboardView({ stats, projects, onViewReport, onCreateNew }) {
+            const chartRef = useRef(null);
+            const chartInstance = useRef(null);
+
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, []);
+
+            useEffect(() => {
+                if (!chartRef.current) return;
+                const ctx = chartRef.current.getContext('2d');
+
+                if (chartInstance.current) {
+                    chartInstance.current.destroy();
+                }
+
+                chartInstance.current = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['วัสดุ/อุปกรณ์', 'ค่าแรง/บริการ', 'Overhead/ขนส่ง'],
+                        datasets: [{
+                            data: [stats.materialTotal, stats.laborTotal, stats.overheadTotal],
+                            backgroundColor: ['#3b82f6', '#10b981', '#f59e0b'],
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: 'bottom' }
+                        }
+                    }
+                });
+
+                return () => {
+                    if (chartInstance.current) chartInstance.current.destroy();
+                };
+            }, [stats]);
+
+            return (
+                <div className="space-y-6">
+                    {/* Top Welcome & Banner */}
+                    <div className="bg-gradient-to-r from-blue-900 via-slate-900 to-indigo-950 text-white rounded-2xl p-6 shadow-md flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border border-blue-800/50">
+                        <div>
+                            <span className="bg-blue-600/30 text-blue-300 text-xs font-semibold px-2.5 py-1 rounded-full border border-blue-500/30">
+                                SRC Electricity Management
+                            </span>
+                            <h2 className="text-2xl font-bold mt-2">ภาพรวมผลประกอบการ & สรุปต้นทุนโครงการ</h2>
+                            <p className="text-slate-300 text-sm mt-1">
+                                ติดตามรายรับ ต้นทุนจริง กำไรขั้นต้น และเปอร์เซ็นต์ Margin ของทุกงานไฟฟ้าและกล้องวงจรปิด
+                            </p>
+                        </div>
+                        <button 
+                            onClick={onCreateNew}
+                            className="bg-blue-600 hover:bg-blue-500 text-white font-medium px-5 py-2.5 rounded-xl shadow-lg hover:shadow-blue-500/25 transition flex items-center space-x-2 shrink-0"
+                        >
+                            <i data-lucide="plus" className="w-5 h-5"></i>
+                            <span>คำนวณต้นทุนโครงการใหม่</span>
+                        </button>
+                    </div>
+
+                    {/* Metrics Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">มูลค่าเสนอราคารวม</span>
+                                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                                    <i data-lucide="dollar-sign" className="w-5 h-5"></i>
+                                </div>
+                            </div>
+                            <div className="text-2xl font-bold text-slate-800 mt-2">฿{formatMoney(stats.totalRevenue)}</div>
+                            <div className="text-xs text-slate-500 mt-1">จากทั้งหมด {stats.totalProjects} โครงการ</div>
+                        </div>
+
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">ต้นทุนรวมทั้งหมด</span>
+                                <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                                    <i data-lucide="calculator" className="w-5 h-5"></i>
+                                </div>
+                            </div>
+                            <div className="text-2xl font-bold text-slate-800 mt-2">฿{formatMoney(stats.totalCost)}</div>
+                            <div className="text-xs text-amber-600 font-medium mt-1">
+                                {stats.totalRevenue > 0 ? ((stats.totalCost / stats.totalRevenue) * 100).toFixed(1) : 0}% ของยอดขายรวม
+                            </div>
+                        </div>
+
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">กำไรขั้นต้นรวม</span>
+                                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                                    <i data-lucide="trending-up" className="w-5 h-5"></i>
+                                </div>
+                            </div>
+                            <div className="text-2xl font-bold text-emerald-600 mt-2">฿{formatMoney(stats.totalProfit)}</div>
+                            <div className="text-xs text-emerald-600 font-semibold mt-1">
+                                Margin รวมเฉลี่ย {stats.marginPercent}%
+                            </div>
+                        </div>
+
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">สถานะโครงการ</span>
+                                <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                                    <i data-lucide="check-circle-2" className="w-5 h-5"></i>
+                                </div>
+                            </div>
+                            <div className="text-xl font-bold text-slate-800 mt-2 flex items-baseline space-x-2">
+                                <span className="text-emerald-600">{stats.completedCount} สำเร็จ</span>
+                                <span className="text-slate-300">/</span>
+                                <span className="text-amber-600">{stats.inProgressCount} กำลังทำ</span>
+                            </div>
+                            <div className="text-xs text-slate-500 mt-1">ปิดงานแล้ว {((stats.completedCount / (stats.totalProjects || 1)) * 100).toFixed(0)}%</div>
+                        </div>
+                    </div>
+
+                    {/* Charts & Recent Projects */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        {/* Cost Distribution Chart */}
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 lg:col-span-1 flex flex-col justify-between">
+                            <h3 className="font-bold text-slate-800 text-base mb-2 flex items-center space-x-2">
+                                <i data-lucide="pie-chart" className="w-5 h-5 text-blue-600"></i>
+                                <span>สัดส่วนโครงสร้างต้นทุน</span>
+                            </h3>
+                            <div className="relative h-64 my-auto">
+                                <canvas ref={chartRef}></canvas>
+                            </div>
+                            <div className="grid grid-cols-3 text-center text-xs mt-4 pt-3 border-t border-slate-100">
+                                <div>
+                                    <div className="text-slate-400">วัสดุ</div>
+                                    <div className="font-semibold text-blue-600">฿{formatMoney(stats.materialTotal)}</div>
+                                </div>
+                                <div>
+                                    <div className="text-slate-400">ค่าแรง</div>
+                                    <div className="font-semibold text-emerald-600">฿{formatMoney(stats.laborTotal)}</div>
+                                </div>
+                                <div>
+                                    <div className="text-slate-400">Overhead</div>
+                                    <div className="font-semibold text-amber-600">฿{formatMoney(stats.overheadTotal)}</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Recent Projects Summary List */}
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 lg:col-span-2">
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="font-bold text-slate-800 text-base flex items-center space-x-2">
+                                    <i data-lucide="clock" className="w-5 h-5 text-blue-600"></i>
+                                    <span>โครงการล่าสุด</span>
+                                </h3>
+                                <span className="text-xs text-slate-400">แสดงรายการที่มีการคำนวณราคา</span>
+                            </div>
+
+                            <div className="divide-y divide-slate-100">
+                                {projects.slice(0, 4).map(p => {
+                                    const summary = calcProjectSummary(p);
+                                    return (
+                                        <div key={p.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 rounded-xl px-2 transition">
+                                            <div className="space-y-1">
+                                                <div className="flex items-center space-x-2">
+                                                    <span className="bg-slate-100 text-slate-700 font-mono text-xs px-2 py-0.5 rounded border border-slate-200 font-semibold">
+                                                        {p.refNo}
+                                                    </span>
+                                                    <h4 className="font-medium text-slate-800 text-sm line-clamp-1">{p.projectName}</h4>
+                                                </div>
+                                                <div className="text-xs text-slate-500 flex items-center space-x-3">
+                                                    <span>ลูกค้า: {p.customerName}</span>
+                                                    <span>•</span>
+                                                    <span>วันที่: {p.date}</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center justify-between sm:justify-end space-x-4 shrink-0">
+                                                <div className="text-right">
+                                                    <div className="text-xs text-slate-400">ราคาขาย / กำไร</div>
+                                                    <div className="text-sm font-semibold text-slate-800">
+                                                        ฿{formatMoney(summary.totalRevenue)}
+                                                        <span className="text-xs text-emerald-600 ml-1 font-medium">(+{summary.profitMarginPercent}%)</span>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    onClick={() => onViewReport(p)}
+                                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                                                    title="ดูสรุปโครงการ"
+                                                >
+                                                    <i data-lucide="arrow-right" className="w-5 h-5"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function ProjectsListView({ projects, searchQuery, setSearchQuery, categoryFilter, setCategoryFilter, onViewReport, onEdit, onDelete, onCreateNew }) {
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, []);
+
+            return (
+                <div className="space-y-4">
+                    {/* Filters and Search Bar */}
+                    <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+                            {/* Search */}
+                            <div className="relative w-full sm:w-72">
+                                <i data-lucide="search" className="w-4 h-4 absolute left-3 top-3 text-slate-400"></i>
+                                <input 
+                                    type="text"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="ค้นหาตามเลขใบเสนอราคา, ชื่อโครงการ..."
+                                    className="w-full pl-9 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                            </div>
+
+                            {/* Category Filter */}
+                            <select
+                                value={categoryFilter}
+                                onChange={(e) => setCategoryFilter(e.target.value)}
+                                className="w-full sm:w-auto px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            >
+                                <option value="all">ประเภทงานทั้งหมด</option>
+                                <option value="electrical">งานระบบไฟฟ้า</option>
+                                <option value="cctv">งานติดตั้งกล้องวงจรปิด</option>
+                                <option value="mixed">งานไฟฟ้า + กล้องวงจรปิด</option>
+                            </select>
+                        </div>
+
+                        <button
+                            onClick={onCreateNew}
+                            className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl text-sm font-medium flex items-center justify-center space-x-2 shadow-sm transition"
+                        >
+                            <i data-lucide="plus" className="w-4 h-4"></i>
+                            <span>เพิ่มโครงการใหม่</span>
+                        </button>
+                    </div>
+
+                    {/* Project Table */}
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse">
+                                <thead>
+                                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                                        <th className="py-3.5 px-4">เลขที่ใบเสนอราคา</th>
+                                        <th className="py-3.5 px-4">โครงการ & ลูกค้า</th>
+                                        <th className="py-3.5 px-4">ประเภทงาน</th>
+                                        <th className="py-3.5 px-4 text-right">ราคาเสนอขาย</th>
+                                        <th className="py-3.5 px-4 text-right">ต้นทุนรวม</th>
+                                        <th className="py-3.5 px-4 text-right">กำไรสุทธิ</th>
+                                        <th className="py-3.5 px-4 text-center">สถานะ</th>
+                                        <th className="py-3.5 px-4 text-center">จัดการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 text-sm">
+                                    {projects.length === 0 ? (
+                                        <tr>
+                                            <td colSpan="8" className="text-center py-10 text-slate-400">
+                                                ไม่พบข้อมูลโครงการที่ค้นหา
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        projects.map(p => {
+                                            const summary = calcProjectSummary(p);
+                                            return (
+                                                <tr key={p.id} className="hover:bg-slate-50/70 transition">
+                                                    <td className="py-3.5 px-4 font-mono font-semibold text-blue-700">
+                                                        {p.refNo}
+                                                        <div className="text-xs text-slate-400 font-sans font-normal">{p.date}</div>
+                                                    </td>
+                                                    <td className="py-3.5 px-4">
+                                                        <div className="font-medium text-slate-800">{p.projectName}</div>
+                                                        <div className="text-xs text-slate-500">{p.customerName} {p.phone ? `(${p.phone})` : ''}</div>
+                                                    </td>
+                                                    <td className="py-3.5 px-4">
+                                                        {p.category === 'electrical' && <span className="bg-amber-100 text-amber-800 text-xs px-2.5 py-1 rounded-full font-medium">งานไฟฟ้า</span>}
+                                                        {p.category === 'cctv' && <span className="bg-indigo-100 text-indigo-800 text-xs px-2.5 py-1 rounded-full font-medium">กล้องวงจรปิด</span>}
+                                                        {p.category === 'mixed' && <span className="bg-teal-100 text-teal-800 text-xs px-2.5 py-1 rounded-full font-medium">ไฟฟ้า + CCTV</span>}
+                                                    </td>
+                                                    <td className="py-3.5 px-4 text-right font-medium">
+                                                        ฿{formatMoney(summary.totalRevenue)}
+                                                    </td>
+                                                    <td className="py-3.5 px-4 text-right text-slate-600">
+                                                        ฿{formatMoney(summary.totalCost)}
+                                                    </td>
+                                                    <td className="py-3.5 px-4 text-right font-semibold text-emerald-600">
+                                                        ฿{formatMoney(summary.grossProfit)}
+                                                        <div className="text-xs font-normal">({summary.profitMarginPercent}%)</div>
+                                                    </td>
+                                                    <td className="py-3.5 px-4 text-center">
+                                                        {p.status === 'Completed' && <span className="bg-emerald-100 text-emerald-800 text-xs px-2 py-0.5 rounded-full">เรียบร้อย</span>}
+                                                        {p.status === 'In Progress' && <span className="bg-amber-100 text-amber-800 text-xs px-2 py-0.5 rounded-full">กำลังทำ</span>}
+                                                        {p.status === 'Draft' && <span className="bg-slate-100 text-slate-600 text-xs px-2 py-0.5 rounded-full">ร่าง</span>}
+                                                    </td>
+                                                    <td className="py-3.5 px-4 text-center">
+                                                        <div className="flex items-center justify-center space-x-1">
+                                                            <button
+                                                                onClick={() => onViewReport(p)}
+                                                                className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                                                                title="สรุปผลโครงการ"
+                                                            >
+                                                                <i data-lucide="file-text" className="w-4 h-4"></i>
+                                                            </button>
+                                                            <button
+                                                                onClick={() => onEdit(p)}
+                                                                className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition"
+                                                                title="แก้ไข"
+                                                            >
+                                                                <i data-lucide="edit-3" className="w-4 h-4"></i>
+                                                            </button>
+                                                            <button
+                                                                onClick={() => onDelete(p.id)}
+                                                                className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                                                                title="ลบ"
+                                                            >
+                                                                <i data-lucide="trash-2" className="w-4 h-4"></i>
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function ProjectFormView({ project, masterPrices, onSave, onCancel }) {
+            const [formData, setFormData] = useState(project);
+
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, []);
+
+            // Realtime dynamic totals calculation
+            const summary = useMemo(() => calcProjectSummary(formData), [formData]);
+
+            // Add item helpers
+            const addRevenueItem = () => {
+                setFormData({
+                    ...formData,
+                    revenueItems: [...formData.revenueItems, { id: 'r-' + Date.now(), title: '', unit: 'จุด', qty: 1, pricePerUnit: 0 }]
+                });
+            };
+
+            const addMaterialItem = (masterItem = null) => {
+                const newItem = masterItem ? {
+                    id: 'm-' + Date.now(),
+                    title: masterItem.name,
+                    qty: 1,
+                    unitCost: masterItem.estCost
+                } : {
+                    id: 'm-' + Date.now(),
+                    title: '',
+                    qty: 1,
+                    unitCost: 0
+                };
+                setFormData({
+                    ...formData,
+                    materialCosts: [...formData.materialCosts, newItem]
+                });
+            };
+
+            const addLaborItem = () => {
+                setFormData({
+                    ...formData,
+                    laborCosts: [...formData.laborCosts, { id: 'l-' + Date.now(), title: '', hoursOrDays: 1, rate: 0 }]
+                });
+            };
+
+            const addOverheadItem = () => {
+                setFormData({
+                    ...formData,
+                    overheadCosts: [...formData.overheadCosts, { id: 'o-' + Date.now(), title: '', amount: 0 }]
+                });
+            };
+
+            return (
+                <div className="space-y-6">
+                    {/* Form Header */}
+                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <div>
+                            <h2 className="text-xl font-bold text-slate-800 flex items-center space-x-2">
+                                <i data-lucide="calculator" className="w-6 h-6 text-blue-600"></i>
+                                <span>คำนวณและประเมินต้นทุนโครงการ</span>
+                            </h2>
+                            <p className="text-xs text-slate-500 mt-0.5">กรอกราคาเสนอขาย อุปกรณ์ ค่าแรง และค่าใช้จ่าย เพื่อสรุปผลกำไรขั้นต้น</p>
+                        </div>
+                        <div className="flex items-center space-x-2 w-full md:w-auto">
+                            <button
+                                onClick={onCancel}
+                                className="px-4 py-2 border border-slate-300 hover:bg-slate-100 text-slate-700 text-sm font-medium rounded-xl transition w-1/2 md:w-auto text-center"
+                            >
+                                ยกเลิก
+                            </button>
+                            <button
+                                onClick={() => onSave(formData)}
+                                className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-xl shadow-md transition w-1/2 md:w-auto text-center"
+                            >
+                                บันทึกข้อมูล
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* General Info Box */}
+                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                        <h3 className="text-base font-bold text-slate-800 border-b pb-2 border-slate-100 flex items-center space-x-2">
+                            <i data-lucide="info" className="w-4 h-4 text-blue-600"></i>
+                            <span>ข้อมูลทั่วไป & อ้างอิงใบเสนอราคา</span>
+                        </h3>
+
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-600 mb-1">เลขที่ใบเสนอราคา / อ้างอิง *</label>
+                                <input 
+                                    type="text"
+                                    value={formData.refNo}
+                                    onChange={(e) => setFormData({...formData, refNo: e.target.value})}
+                                    placeholder="เช่น SRC.2568-10-002"
+                                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-600 mb-1">วันที่จัดทำ</label>
+                                <input 
+                                    type="date"
+                                    value={formData.date}
+                                    onChange={(e) => setFormData({...formData, date: e.target.value})}
+                                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-600 mb-1">ประเภทงาน</label>
+                                <select
+                                    value={formData.category}
+                                    onChange={(e) => setFormData({...formData, category: e.target.value})}
+                                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                >
+                                    <option value="electrical">งานระบบไฟฟ้า</option>
+                                    <option value="cctv">งานติดตั้งกล้องวงจรปิด</option>
+                                    <option value="mixed">งานผสม (ไฟฟ้า + CCTV)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-600 mb-1">สถานะโครงการ</label>
+                                <select
+                                    value={formData.status}
+                                    onChange={(e) => setFormData({...formData, status: e.target.value})}
+                                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                >
+                                    <option value="Draft">ร่าง (Draft)</option>
+                                    <option value="In Progress">กำลังดำเนินการ</option>
+                                    <option value="Completed">เสร็จสมบูรณ์</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="md:col-span-2">
+                                <label className="block text-xs font-semibold text-slate-600 mb-1">ชื่อโครงการ / รายละเอียดงาน *</label>
+                                <input 
+                                    type="text"
+                                    value={formData.projectName}
+                                    onChange={(e) => setFormData({...formData, projectName: e.target.value})}
+                                    placeholder="เช่น เดินสายไฟฟ้า และติดตั้งเซ็ตระบบกล้องวงจรปิด"
+                                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-600 mb-1">ชื่อลูกค้า / บริษัท</label>
+                                <input 
+                                    type="text"
+                                    value={formData.customerName}
+                                    onChange={(e) => setFormData({...formData, customerName: e.target.value})}
+                                    placeholder="เช่น คุณสมชาย หรือ บริษัท..."
+                                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Revenue Items Section */}
+                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                        <div className="flex items-center justify-between border-b pb-2 border-slate-100">
+                            <h3 className="text-base font-bold text-slate-800 flex items-center space-x-2">
+                                <i data-lucide="tag" className="w-4 h-4 text-emerald-600"></i>
+                                <span>1. รายการเสนอราคาขายลูกค้า (Revenue Breakdown)</span>
+                            </h3>
+                            <button 
+                                type="button" 
+                                onClick={addRevenueItem}
+                                className="text-xs text-blue-600 hover:text-blue-800 font-semibold flex items-center space-x-1"
+                            >
+                                <i data-lucide="plus" className="w-3.5 h-3.5"></i>
+                                <span>เพิ่มรายการขาย</span>
+                            </button>
+                        </div>
+
+                        <div className="space-y-2">
+                            {formData.revenueItems.map((item, index) => (
+                                <div key={item.id} className="flex items-center gap-2">
+                                    <input 
+                                        type="text"
+                                        value={item.title}
+                                        onChange={(e) => {
+                                            const updated = [...formData.revenueItems];
+                                            updated[index].title = e.target.value;
+                                            setFormData({...formData, revenueItems: updated});
+                                        }}
+                                        placeholder="เช่น ติดตั้งปลั๊กปั๊มน้ำพร้อมอุปกรณ์"
+                                        className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                    />
+                                    <input 
+                                        type="text"
+                                        value={item.unit}
+                                        onChange={(e) => {
+                                            const updated = [...formData.revenueItems];
+                                            updated[index].unit = e.target.value;
+                                            setFormData({...formData, revenueItems: updated});
+                                        }}
+                                        placeholder="หน่วย"
+                                        className="w-20 px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none text-center"
+                                    />
+                                    <input 
+                                        type="number"
+                                        value={item.qty}
+                                        onChange={(e) => {
+                                            const updated = [...formData.revenueItems];
+                                            updated[index].qty = parseFloat(e.target.value) || 0;
+                                            setFormData({...formData, revenueItems: updated});
+                                        }}
+                                        placeholder="จำนวน"
+                                        className="w-24 px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none text-right"
+                                    />
+                                    <input 
+                                        type="number"
+                                        value={item.pricePerUnit}
+                                        onChange={(e) => {
+                                            const updated = [...formData.revenueItems];
+                                            updated[index].pricePerUnit = parseFloat(e.target.value) || 0;
+                                            setFormData({...formData, revenueItems: updated});
+                                        }}
+                                        placeholder="ราคา/หน่วย"
+                                        className="w-32 px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none text-right"
+                                    />
+                                    <div className="w-32 text-right font-medium text-slate-700 text-sm">
+                                        ฿{formatMoney(item.qty * item.pricePerUnit)}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const updated = formData.revenueItems.filter((_, i) => i !== index);
+                                            setFormData({...formData, revenueItems: updated});
+                                        }}
+                                        className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg"
+                                    >
+                                        <i data-lucide="x" className="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="text-right text-sm font-bold text-slate-800 pt-2 border-t border-slate-100">
+                            ยอดเสนอขายรวม: <span className="text-blue-600 text-base">฿{formatMoney(summary.totalRevenue)}</span>
+                        </div>
+                    </div>
+
+                    {/* Direct Costs Section */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        {/* Material Costs */}
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                            <div className="flex items-center justify-between border-b pb-2 border-slate-100">
+                                <h3 className="text-base font-bold text-slate-800 flex items-center space-x-2">
+                                    <i data-lucide="package" className="w-4 h-4 text-blue-600"></i>
+                                    <span>2.1 ต้นทุนวัสดุอุปกรณ์ (Materials)</span>
+                                </h3>
+                                <div className="flex space-x-2">
+                                    <button 
+                                        type="button"
+                                        onClick={() => addMaterialItem()}
+                                        className="text-xs text-blue-600 hover:text-blue-800 font-semibold flex items-center space-x-1"
+                                    >
+                                        <i data-lucide="plus" className="w-3.5 h-3.5"></i>
+                                        <span>เพิ่มวัสดุ</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Preset Quick Add Selector */}
+                            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+                                <span className="font-semibold text-slate-600">เลือกจากคลังราคามาตรฐาน: </span>
+                                <div className="flex flex-wrap gap-1.5 mt-2">
+                                    {masterPrices.map(mp => (
+                                        <button
+                                            key={mp.id}
+                                            type="button"
+                                            onClick={() => addMaterialItem(mp)}
+                                            className="bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 px-2.5 py-1 rounded-lg border border-slate-200 transition"
+                                        >
+                                            + {mp.name} (฿{mp.estCost})
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="space-y-2">
+                                {formData.materialCosts.map((item, index) => (
+                                    <div key={item.id} className="flex items-center gap-2">
+                                        <input 
+                                            type="text"
+                                            value={item.title}
+                                            onChange={(e) => {
+                                                const updated = [...formData.materialCosts];
+                                                updated[index].title = e.target.value;
+                                                setFormData({...formData, materialCosts: updated});
+                                            }}
+                                            placeholder="ชื่อวัสดุ/อุปกรณ์"
+                                            className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-xl"
+                                        />
+                                        <input 
+                                            type="number"
+                                            value={item.qty}
+                                            onChange={(e) => {
+                                                const updated = [...formData.materialCosts];
+                                                updated[index].qty = parseFloat(e.target.value) || 0;
+                                                setFormData({...formData, materialCosts: updated});
+                                            }}
+                                            placeholder="จำนวน"
+                                            className="w-16 px-2 py-1.5 text-xs border border-slate-300 rounded-xl text-right"
+                                        />
+                                        <input 
+                                            type="number"
+                                            value={item.unitCost}
+                                            onChange={(e) => {
+                                                const updated = [...formData.materialCosts];
+                                                updated[index].unitCost = parseFloat(e.target.value) || 0;
+                                                setFormData({...formData, materialCosts: updated});
+                                            }}
+                                            placeholder="ต้นทุน/หน่วย"
+                                            className="w-24 px-2 py-1.5 text-xs border border-slate-300 rounded-xl text-right"
+                                        />
+                                        <div className="w-24 text-right font-medium text-xs text-slate-700">
+                                            ฿{formatMoney(item.qty * item.unitCost)}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const updated = formData.materialCosts.filter((_, i) => i !== index);
+                                                setFormData({...formData, materialCosts: updated});
+                                            }}
+                                            className="p-1 text-rose-500"
+                                        >
+                                            <i data-lucide="x" className="w-3.5 h-3.5"></i>
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="text-right text-xs font-bold text-slate-700 pt-2 border-t border-slate-100">
+                                ต้นทุนวัสดุรวม: <span className="text-blue-600">฿{formatMoney(summary.totalMaterial)}</span>
+                            </div>
+                        </div>
+
+                        {/* Labor Costs */}
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                            <div className="flex items-center justify-between border-b pb-2 border-slate-100">
+                                <h3 className="text-base font-bold text-slate-800 flex items-center space-x-2">
+                                    <i data-lucide="users" className="w-4 h-4 text-emerald-600"></i>
+                                    <span>2.2 ต้นทุนค่าแรงและบริการ (Labor)</span>
+                                </h3>
+                                <button 
+                                    type="button" 
+                                    onClick={addLaborItem}
+                                    className="text-xs text-emerald-600 hover:text-emerald-800 font-semibold flex items-center space-x-1"
+                                >
+                                    <i data-lucide="plus" className="w-3.5 h-3.5"></i>
+                                    <span>เพิ่มค่าแรง</span>
+                                </button>
+                            </div>
+
+                            <div className="space-y-2">
+                                {formData.laborCosts.map((item, index) => (
+                                    <div key={item.id} className="flex items-center gap-2">
+                                        <input 
+                                            type="text"
+                                            value={item.title}
+                                            onChange={(e) => {
+                                                const updated = [...formData.laborCosts];
+                                                updated[index].title = e.target.value;
+                                                setFormData({...formData, laborCosts: updated});
+                                            }}
+                                            placeholder="รายการค่าแรง (เช่น ช่าง 2 คน 1 วัน)"
+                                            className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-xl"
+                                        />
+                                        <input 
+                                            type="number"
+                                            value={item.hoursOrDays}
+                                            onChange={(e) => {
+                                                const updated = [...formData.laborCosts];
+                                                updated[index].hoursOrDays = parseFloat(e.target.value) || 0;
+                                                setFormData({...formData, laborCosts: updated});
+                                            }}
+                                            placeholder="จำนวนวัน/ชม"
+                                            className="w-20 px-2 py-1.5 text-xs border border-slate-300 rounded-xl text-right"
+                                        />
+                                        <input 
+                                            type="number"
+                                            value={item.rate}
+                                            onChange={(e) => {
+                                                const updated = [...formData.laborCosts];
+                                                updated[index].rate = parseFloat(e.target.value) || 0;
+                                                setFormData({...formData, laborCosts: updated});
+                                            }}
+                                            placeholder="อัตราค่าแรง"
+                                            className="w-24 px-2 py-1.5 text-xs border border-slate-300 rounded-xl text-right"
+                                        />
+                                        <div className="w-24 text-right font-medium text-xs text-slate-700">
+                                            ฿{formatMoney(item.hoursOrDays * item.rate)}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const updated = formData.laborCosts.filter((_, i) => i !== index);
+                                                setFormData({...formData, laborCosts: updated});
+                                            }}
+                                            className="p-1 text-rose-500"
+                                        >
+                                            <i data-lucide="x" className="w-3.5 h-3.5"></i>
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="text-right text-xs font-bold text-slate-700 pt-2 border-t border-slate-100">
+                                ต้นทุนค่าแรงรวม: <span className="text-emerald-600">฿{formatMoney(summary.totalLabor)}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Overhead Costs Section */}
+                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                        <div className="flex items-center justify-between border-b pb-2 border-slate-100">
+                            <h3 className="text-base font-bold text-slate-800 flex items-center space-x-2">
+                                <i data-lucide="truck" className="w-4 h-4 text-amber-600"></i>
+                                <span>2.3 ค่าใช้จ่ายส่วนกลาง & ขนส่ง (Overhead & Transport)</span>
+                            </h3>
+                            <button 
+                                type="button" 
+                                onClick={addOverheadItem}
+                                className="text-xs text-amber-600 hover:text-amber-800 font-semibold flex items-center space-x-1"
+                            >
+                                <i data-lucide="plus" className="w-3.5 h-3.5"></i>
+                                <span>เพิ่มค่าใช้จ่าย</span>
+                            </button>
+                        </div>
+
+                        <div className="space-y-2">
+                            {formData.overheadCosts.map((item, index) => (
+                                <div key={item.id} className="flex items-center gap-2">
+                                    <input 
+                                        type="text"
+                                        value={item.title}
+                                        onChange={(e) => {
+                                            const updated = [...formData.overheadCosts];
+                                            updated[index].title = e.target.value;
+                                            setFormData({...formData, overheadCosts: updated});
+                                        }}
+                                        placeholder="รายการค่าเดินทาง, น้ำมัน, ค่าเสื่อม"
+                                        className="flex-1 px-3 py-1.5 text-xs border border-slate-300 rounded-xl"
+                                    />
+                                    <input 
+                                        type="number"
+                                        value={item.amount}
+                                        onChange={(e) => {
+                                            const updated = [...formData.overheadCosts];
+                                            updated[index].amount = parseFloat(e.target.value) || 0;
+                                            setFormData({...formData, overheadCosts: updated});
+                                        }}
+                                        placeholder="จำนวนเงิน"
+                                        className="w-32 px-2 py-1.5 text-xs border border-slate-300 rounded-xl text-right"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const updated = formData.overheadCosts.filter((_, i) => i !== index);
+                                            setFormData({...formData, overheadCosts: updated});
+                                        }}
+                                        className="p-1 text-rose-500"
+                                    >
+                                        <i data-lucide="x" className="w-3.5 h-3.5"></i>
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Profitability Realtime Calculation Summary Banner */}
+                    <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-xl flex flex-col md:flex-row justify-between items-center gap-6">
+                        <div className="space-y-1">
+                            <div className="text-xs text-slate-400 uppercase tracking-widest font-semibold">สรุปผลกำไรขั้นต้นประเมิน</div>
+                            <div className="text-3xl font-extrabold text-emerald-400">
+                                ฿{formatMoney(summary.grossProfit)}
+                                <span className="text-sm font-normal text-slate-300 ml-2">
+                                    ({summary.profitMarginPercent}% Profit Margin)
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-xs text-right border-t md:border-t-0 md:border-l border-slate-700 pt-4 md:pt-0 md:pl-6 w-full md:w-auto">
+                            <div>
+                                <div className="text-slate-400">ยอดขายรวม</div>
+                                <div className="text-sm font-bold text-white">฿{formatMoney(summary.totalRevenue)}</div>
+                            </div>
+                            <div>
+                                <div className="text-slate-400">ต้นทุนรวม</div>
+                                <div className="text-sm font-bold text-amber-400">฿{formatMoney(summary.totalCost)}</div>
+                            </div>
+                            <div className="col-span-2 md:col-span-1">
+                                <div className="text-slate-400">สัดส่วนกำไร</div>
+                                <div className="text-sm font-bold text-emerald-400">{summary.profitMarginPercent}%</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function ProjectReportView({ project, onEdit, onBack }) {
+            const summary = useMemo(() => calcProjectSummary(project), [project]);
+
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, []);
+
+            return (
+                <div className="space-y-6">
+                    {/* Actions Header */}
+                    <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex justify-between items-center no-print">
+                        <button
+                            onClick={onBack}
+                            className="text-xs text-slate-600 hover:text-slate-900 flex items-center space-x-1 font-medium"
+                        >
+                            <i data-lucide="arrow-left" className="w-4 h-4"></i>
+                            <span>กลับไปหน้ารายการ</span>
+                        </button>
+                        <div className="flex items-center space-x-2">
+                            <button
+                                onClick={() => window.print()}
+                                className="bg-slate-800 hover:bg-slate-700 text-white text-xs px-4 py-2 rounded-xl flex items-center space-x-1 font-medium shadow-sm transition"
+                            >
+                                <i data-lucide="printer" className="w-4 h-4"></i>
+                                <span>พิมพ์ / Export PDF</span>
+                            </button>
+                            <button
+                                onClick={() => onEdit(project)}
+                                className="bg-blue-600 hover:bg-blue-500 text-white text-xs px-4 py-2 rounded-xl flex items-center space-x-1 font-medium shadow-sm transition"
+                            >
+                                <i data-lucide="edit" className="w-4 h-4"></i>
+                                <span>แก้ไขข้อมูลต้นทุน</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Report Document */}
+                    <div className="bg-white p-8 md:p-12 rounded-2xl shadow-lg border border-slate-200 max-w-4xl mx-auto text-slate-800 space-y-8 print:shadow-none print:border-none print:p-0">
+                        {/* Company Letterhead Header */}
+                        <div className="flex justify-between items-start border-b-2 border-blue-600 pb-6">
+                            <div className="space-y-1">
+                                <h1 className="text-xl font-bold text-blue-700 tracking-wide">
+                                    บริษัท เอส อาร์ ซี การไฟฟ้า จำกัด
+                                </h1>
+                                <p className="text-xs text-slate-500">
+                                    21/1 หมู่ที่ 6 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150<br />
+                                    โทร. 081-279-7610 , 02-153-7697 | เลขประจำตัวผู้เสียภาษี 0135559007560
+                                </p>
+                            </div>
+                            <div className="text-right">
+                                <span className="bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
+                                    ใบสรุปต้นทุนโครงการ
+                                </span>
+                                <div className="text-xs text-slate-500 mt-2">
+                                    เลขที่อ้างอิง: <span className="font-mono font-bold text-slate-800">{project.refNo}</span>
+                                </div>
+                                <div className="text-xs text-slate-500">วันที่: {project.date}</div>
+                            </div>
+                        </div>
+
+                        {/* Project Information Overview */}
+                        <div className="grid grid-cols-2 gap-4 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <div>
+                                <span className="text-slate-400 block font-semibold">ชื่อโครงการ:</span>
+                                <span className="font-bold text-slate-800 text-sm">{project.projectName}</span>
+                            </div>
+                            <div>
+                                <span className="text-slate-400 block font-semibold">ลูกค้า / ผู้ติดต่อ:</span>
+                                <span className="font-medium text-slate-800">{project.customerName} {project.contactPerson ? `(${project.contactPerson})` : ''}</span>
+                            </div>
+                            <div>
+                                <span className="text-slate-400 block font-semibold">ประเภทงาน:</span>
+                                <span className="font-medium text-slate-800">
+                                    {project.category === 'electrical' ? 'งานระบบไฟฟ้า' : project.category === 'cctv' ? 'งานติดตั้งกล้องวงจรปิด' : 'งานไฟฟ้า + กล้องวงจรปิด'}
+                                </span>
+                            </div>
+                            <div>
+                                <span className="text-slate-400 block font-semibold">สถานะงาน:</span>
+                                <span className="font-bold text-emerald-700">{project.status}</span>
+                            </div>
+                        </div>
+
+                        {/* Revenue Breakdown Table */}
+                        <div className="space-y-2">
+                            <h3 className="text-sm font-bold text-slate-800 flex items-center space-x-2 border-b pb-1 border-slate-200">
+                                <span>1. รายการที่เสนอราคาขายแก่ลูกค้า (Revenue)</span>
+                            </h3>
+                            <table className="w-full text-xs text-left border-collapse">
+                                <thead>
+                                    <tr className="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200">
+                                        <th className="p-2">#</th>
+                                        <th className="p-2">รายการ</th>
+                                        <th className="p-2 text-center">จำนวน</th>
+                                        <th className="p-2 text-right">ราคา/หน่วย</th>
+                                        <th className="p-2 text-right">ราคารวม (บาท)</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {project.revenueItems.map((r, i) => (
+                                        <tr key={r.id}>
+                                            <td className="p-2 text-slate-400">{i + 1}</td>
+                                            <td className="p-2 font-medium">{r.title}</td>
+                                            <td className="p-2 text-center">{r.qty} {r.unit}</td>
+                                            <td className="p-2 text-right">฿{formatMoney(r.pricePerUnit)}</td>
+                                            <td className="p-2 text-right font-medium">฿{formatMoney(r.qty * r.pricePerUnit)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                                <tfoot>
+                                    <tr className="border-t border-slate-200 font-bold bg-slate-50">
+                                        <td colSpan="4" className="p-2 text-right">รวมยอดขายสุทธิ:</td>
+                                        <td className="p-2 text-right text-blue-700">฿{formatMoney(summary.totalRevenue)}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+
+                        {/* Direct Costs Breakdown Table */}
+                        <div className="space-y-2">
+                            <h3 className="text-sm font-bold text-slate-800 flex items-center space-x-2 border-b pb-1 border-slate-200">
+                                <span>2. รายละเอียดต้นทุนจริง (Direct & Overhead Costs)</span>
+                            </h3>
+                            
+                            <table className="w-full text-xs text-left border-collapse">
+                                <thead>
+                                    <tr className="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200">
+                                        <th className="p-2">หมวดหมู่ต้นทุน</th>
+                                        <th className="p-2">รายการสรุป</th>
+                                        <th className="p-2 text-right">จำนวนเงิน (บาท)</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    <tr>
+                                        <td className="p-2 font-medium text-blue-700">2.1 ค่าวัสดุอุปกรณ์</td>
+                                        <td className="p-2 text-slate-600">
+                                            {project.materialCosts.map(m => `${m.title} (${m.qty} x ${m.unitCost})`).join(', ')}
+                                        </td>
+                                        <td className="p-2 text-right font-medium">฿{formatMoney(summary.totalMaterial)}</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2 font-medium text-emerald-700">2.2 ค่าแรงและค่าบริการ</td>
+                                        <td className="p-2 text-slate-600">
+                                            {project.laborCosts.map(l => `${l.title} (${l.hoursOrDays} วัน/ชม.)`).join(', ')}
+                                        </td>
+                                        <td className="p-2 text-right font-medium">฿{formatMoney(summary.totalLabor)}</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2 font-medium text-amber-700">2.3 Overhead & ขนส่ง</td>
+                                        <td className="p-2 text-slate-600">
+                                            {project.overheadCosts.map(o => o.title).join(', ')}
+                                        </td>
+                                        <td className="p-2 text-right font-medium">฿{formatMoney(summary.totalOverhead)}</td>
+                                    </tr>
+                                </tbody>
+                                <tfoot>
+                                    <tr className="border-t border-slate-200 font-bold bg-amber-50/50">
+                                        <td colSpan="2" className="p-2 text-right">ต้นทุนโครงการรวมทั้งสิ้น:</td>
+                                        <td className="p-2 text-right text-amber-800">฿{formatMoney(summary.totalCost)}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+
+                        {/* Executive Profitability Analysis Card */}
+                        <div className="bg-gradient-to-br from-slate-900 to-blue-950 text-white p-6 rounded-2xl flex justify-between items-center shadow-md">
+                            <div>
+                                <div className="text-xs text-slate-400 font-semibold uppercase tracking-wider">กำไรขั้นต้น (Gross Profit)</div>
+                                <div className="text-3xl font-bold text-emerald-400 mt-1">
+                                    ฿{formatMoney(summary.grossProfit)}
+                                </div>
+                                <div className="text-xs text-slate-300 mt-1">
+                                    อัตราส่วนกำไรสุทธิเทียบยอดขาย (Margin): <span className="text-emerald-300 font-bold">{summary.profitMarginPercent}%</span>
+                                </div>
+                            </div>
+                            <div className="text-right text-xs space-y-1">
+                                <div><span className="text-slate-400">ราคาขาย:</span> ฿{formatMoney(summary.totalRevenue)}</div>
+                                <div><span className="text-slate-400">ต้นทุน:</span> ฿{formatMoney(summary.totalCost)}</div>
+                            </div>
+                        </div>
+
+                        {/* Document Signatures Footer */}
+                        <div className="pt-12 grid grid-cols-2 gap-8 text-center text-xs text-slate-600">
+                            <div className="space-y-10">
+                                <div>ผู้จัดทำ / ประเมินต้นทุน</div>
+                                <div className="border-b border-slate-400 w-48 mx-auto"></div>
+                                <div>( .................................................... )</div>
+                            </div>
+                            <div className="space-y-10">
+                                <div>ผู้อนุมัติโครงการ</div>
+                                <div className="font-bold text-slate-800">( นาย สุรชาติ อินธดก )</div>
+                                <div>กรรมการผู้จัดการ</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function MasterPricesView({ masterPrices, setMasterPrices }) {
+            const [newItem, setNewItem] = useState({ name: '', category: 'electrical', unit: 'หน่วย', estCost: 0, stdSelling: 0 });
+
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, []);
+
+            const handleAddMaster = () => {
+                if (!newItem.name) return;
+                setMasterPrices([...masterPrices, { ...newItem, id: 'mp-' + Date.now() }]);
+                setNewItem({ name: '', category: 'electrical', unit: 'หน่วย', estCost: 0, stdSelling: 0 });
+            };
+
+            const handleDelete = (id) => {
+                setMasterPrices(masterPrices.filter(m => m.id !== id));
+            };
+
+            return (
+                <div className="space-y-6">
+                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                        <h2 className="text-lg font-bold text-slate-800 flex items-center space-x-2 mb-1">
+                            <i data-lucide="database" className="w-5 h-5 text-blue-600"></i>
+                            <span>คลังราคามาตรฐานอุปกรณ์และค่าแรง (Standard Rate Master)</span>
+                        </h2>
+                        <p className="text-xs text-slate-500">บันทึกราคาอ้างอิงสำหรับดึงไปใช้ประเมินต้นทุนในแต่ละโครงการได้อย่างรวดเร็ว</p>
+
+                        {/* Add Master Form */}
+                        <div className="grid grid-cols-1 sm:grid-cols-6 gap-2 mt-4 pt-4 border-t border-slate-100">
+                            <input 
+                                type="text"
+                                value={newItem.name}
+                                onChange={(e) => setNewItem({...newItem, name: e.target.value})}
+                                placeholder="ชื่ออุปกรณ์ / ค่าแรง..."
+                                className="sm:col-span-2 px-3 py-2 text-xs border border-slate-300 rounded-xl"
+                            />
+                            <select
+                                value={newItem.category}
+                                onChange={(e) => setNewItem({...newItem, category: e.target.value})}
+                                className="px-3 py-2 text-xs border border-slate-300 rounded-xl"
+                            >
+                                <option value="electrical">อุปกรณ์ไฟฟ้า</option>
+                                <option value="cctv">อุปกรณ์กล้อง CCTV</option>
+                                <option value="labor">ค่าแรง/บริการ</option>
+                            </select>
+                            <input 
+                                type="number"
+                                value={newItem.estCost || ''}
+                                onChange={(e) => setNewItem({...newItem, estCost: parseFloat(e.target.value) || 0})}
+                                placeholder="ต้นทุนประเมิน"
+                                className="px-3 py-2 text-xs border border-slate-300 rounded-xl text-right"
+                            />
+                            <input 
+                                type="number"
+                                value={newItem.stdSelling || ''}
+                                onChange={(e) => setNewItem({...newItem, stdSelling: parseFloat(e.target.value) || 0})}
+                                placeholder="ราคาเสนอขายสแตนดาร์ด"
+                                className="px-3 py-2 text-xs border border-slate-300 rounded-xl text-right"
+                            />
+                            <button
+                                onClick={handleAddMaster}
+                                className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl px-4 py-2"
+                            >
+                                + เพิ่มในคลัง
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Master Table */}
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase">
+                                    <th className="p-3">รายการอุปกรณ์/ค่าแรง</th>
+                                    <th className="p-3">หมวดหมู่</th>
+                                    <th className="p-3 text-right">ต้นทุนประเมิน (บาท)</th>
+                                    <th className="p-3 text-right">ราคาเสนอขายมาตรฐาน (บาท)</th>
+                                    <th className="p-3 text-right">ประมาณการกำไร</th>
+                                    <th className="p-3 text-center">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {masterPrices.map(mp => {
+                                    const diff = mp.stdSelling - mp.estCost;
+                                    return (
+                                        <tr key={mp.id} className="hover:bg-slate-50">
+                                            <td className="p-3 font-medium text-slate-800">{mp.name}</td>
+                                            <td className="p-3 text-slate-500">{mp.category}</td>
+                                            <td className="p-3 text-right">฿{formatMoney(mp.estCost)}</td>
+                                            <td className="p-3 text-right font-semibold text-slate-800">฿{formatMoney(mp.stdSelling)}</td>
+                                            <td className="p-3 text-right text-emerald-600 font-medium">฿{formatMoney(diff)}</td>
+                                            <td className="p-3 text-center">
+                                                <button
+                                                    onClick={() => handleDelete(mp.id)}
+                                                    className="text-rose-600 hover:bg-rose-50 p-1.5 rounded-lg"
+                                                >
+                                                    <i data-lucide="trash-2" className="w-4 h-4"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
